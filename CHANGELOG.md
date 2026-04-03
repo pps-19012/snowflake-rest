@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - 2026-04-03
+
+### Added
+- `SnowflakeClient` with JWT keypair authentication via Snowflake SQL API
+- Query methods: `query`, `query_one`, `query_scalar`, `query_column`, `query_df`, `query_stream`
+- DML execution via `execute` with rows-affected return
+- `insert_many` for efficient batch inserts with auto-chunking
+- Transaction support via context manager with `SET` variable support
+- Async query submission via `submit` returning `QueryHandle`
+- Stored procedure calls via `call` with VARIANT result parsing
+- Export via `export` (COPY INTO) with sync and async modes
+- Automatic type coercion (Snowflake strings -> Python int, Decimal, datetime, bool, etc.)
+- Transparent result pagination across partitions
+- Result mapping to dataclasses and Pydantic models via `row_type`
+- `from_env()` factory for environment variable configuration
+- Automatic retry with exponential backoff on transient errors
+- Query profiling hook via `on_query` callback
+- CLI tool (`snowflake-rest query`) with table, CSV, JSON, JSONL output formats
+- Context manager support for clean session lifecycle
