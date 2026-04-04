@@ -56,6 +56,7 @@ class SnowflakeClient:
         timezone: str = "UTC",
         retries: int = 0,
         pool_size: int = 10,
+        warmup: bool = False,
         on_query: Optional[Callable] = None,
     ):
         """
@@ -78,6 +79,7 @@ class SnowflakeClient:
             timezone: Session timezone (default "UTC").
             retries: Number of retry attempts for transient errors (0 = no retries).
             pool_size: HTTP connection pool size (default 10).
+            warmup: If True, establish TLS connection during init (faster first query).
             on_query: Optional callback(sql, duration_ms, rows_returned, query_id).
         """
         self.account = account
@@ -114,6 +116,15 @@ class SnowflakeClient:
             pool_connections=pool_size, pool_maxsize=pool_size
         )
         self._session.mount("https://", adapter)
+
+        # Pre-establish TLS connection to reduce first query latency
+        if warmup:
+            try:
+                account_host = f"{account_for_url}.snowflakecomputing.com"
+                self._session.head(f"https://{account_host}", timeout=10)
+                logger.debug("TLS warmup complete")
+            except Exception as e:
+                logger.debug(f"TLS warmup failed (non-fatal): {e}")
 
         logger.info(f"SnowflakeClient initialized for {account}/{user}")
 
