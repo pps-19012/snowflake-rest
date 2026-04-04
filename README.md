@@ -4,6 +4,8 @@ Lightweight Python client for the [Snowflake SQL API](https://docs.snowflake.com
 
 Built for **serverless environments** (AWS Lambda, Cloud Functions) where `snowflake-connector-python` is too heavy (50+ MB, C dependencies, slow cold starts). Works anywhere Python runs.
 
+![CLI Demo](assets/demo_cli_1.gif)
+
 ## Install
 
 ```bash
@@ -184,6 +186,24 @@ with SnowflakeClient.from_env() as client:
 # Session cleanly closed
 ```
 
+## Serverless Usage
+
+```python
+# handler.py — works with AWS Lambda, Google Cloud Functions, Azure Functions, etc.
+from snowflake_rest import SnowflakeClient
+
+client = SnowflakeClient.from_env()
+
+def handler(event, context):
+    rows = client.query(
+        "SELECT * FROM users WHERE status = ?",
+        [event["status"]]
+    )
+    return {"statusCode": 200, "body": rows}
+```
+
+No C extensions, no connector binaries — just `pip install snowflake-rest` in your deployment package.
+
 ## CLI
 
 Query Snowflake from your terminal:
@@ -270,6 +290,27 @@ except TimeoutError:
 | Features | Query, transactions, async, export | Full feature set |
 
 Use `snowflake-connector-python` if you need: OAuth/SSO auth, PUT/GET file transfer, or Snowpark. Use `snowflake-rest` if you want a lightweight client that just works in serverless.
+
+### Benchmarks
+
+Each library ran 3 times with the connector executing first to avoid cache bias.
+
+**Full results (3 runs each):**
+
+| | snowflake-rest | | | snowflake-connector-python | | |
+|---|---|---|---|---|---|---|
+| | Run 1 | Run 2 | Run 3 | Run 1 | Run 2 | Run 3 |
+| Import | 0.11s | 0.08s | 0.08s | 0.31s | 0.29s | 0.27s |
+| Connect | 1.14s | 1.51s | 1.17s | 19.84s | 3.63s | 1.38s |
+| Cold query | 0.64s | 0.73s | 0.71s | 0.39s | 0.60s | 0.55s |
+| Warm query | 0.63s | 0.53s | 0.66s | 0.36s | 0.61s | 0.56s |
+| **Total** | **2.52s** | **2.85s** | **2.61s** | **20.90s** | **5.12s** | **2.76s** |
+
+**Key takeaway:** Query speeds are comparable, but `snowflake-rest` has a dramatically faster and more consistent connection setup. The official connector's connect time swings from 1.4s to 19.8s depending on warehouse state — in serverless environments where cold starts are frequent, this unpredictability is the main bottleneck.
+
+**Install size:** 40 MB (with deps) vs 117 MB.
+
+> Benchmarks run with `warmup=True`. See [examples repo](https://github.com/pps-19012/snowflake-rest-examples) for benchmark scripts.
 
 ## License
 
