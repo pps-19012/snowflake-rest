@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-04-04
+
+### Added
+- CLI: spinner animation while queries run
+- CLI: colored table output with box-drawing characters
+- CLI: colored summary line showing row count and timing
+- CLI: column width cap (40 chars) to prevent table blowout
+- Configurable session timezone via `timezone` parameter (defaults to UTC)
+- Configurable HTTP connection pool size via `pool_size` parameter
+- Retry with exponential backoff on partition fetches for large result sets
+
+### Fixed
+- SQL injection: table and column names in `insert_many()` are now quoted
+- SQL injection: procedure names in `call()` are now quoted
+- SQL injection: `file_format` values in `export()` are now validated
+
+### Changed
+- Type coercion: `coerce_row()` now mutates in place instead of allocating a new list per row
+- Type coercion: boolean parsing uses set lookup instead of `.lower()`
+- Type coercion: timestamp parsing tries `fromisoformat` first (C-level fast) before strptime fallback
+- CLI: all colors and spinner disabled when output is piped (TTY-aware)
+
 ## [0.1.0] - 2026-04-03
 
 ### Added

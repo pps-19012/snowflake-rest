@@ -22,16 +22,17 @@ _TIMESTAMP_FORMATS = [
 
 def _parse_timestamp(value: str) -> datetime:
     """Parse a Snowflake timestamp string into a datetime."""
+    # fromisoformat is C-level fast and handles most Snowflake formats (Python 3.11+)
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        pass
     for fmt in _TIMESTAMP_FORMATS:
         try:
             return datetime.strptime(value, fmt)
         except ValueError:
             continue
-    # Fallback: try fromisoformat (Python 3.11+ handles more formats)
-    try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        raise ValueError(f"Cannot parse timestamp: {value}")
+    raise ValueError(f"Cannot parse timestamp: {value}")
 
 
 def _parse_date(value: str) -> date:
@@ -87,7 +88,7 @@ def build_coercion_map(row_types: List[Dict[str, Any]]) -> List[Optional[Callabl
             coercers.append(lambda v: float(v) if v is not None else None)
         elif sf_type == "BOOLEAN":
             coercers.append(
-                lambda v: v.lower() in ("true", "1", "yes") if v is not None else None
+                lambda v: v in ("true", "True", "TRUE", "1") if v is not None else None
             )
         elif sf_type in (
             "TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "TIMESTAMP_TZ", "TIMESTAMP"
@@ -107,15 +108,11 @@ def build_coercion_map(row_types: List[Dict[str, Any]]) -> List[Optional[Callabl
 
 
 def coerce_row(row: List[Any], coercers: List[Optional[Callable]]) -> List[Any]:
-    """Apply coercion functions to a single row of values."""
-    result = []
-    for i, value in enumerate(row):
-        if value is None or i >= len(coercers) or coercers[i] is None:
-            result.append(value)
-        else:
+    """Apply coercion functions to a single row of values in place."""
+    for i in range(min(len(row), len(coercers))):
+        if row[i] is not None and coercers[i] is not None:
             try:
-                result.append(coercers[i](value))
+                row[i] = coercers[i](row[i])
             except (ValueError, TypeError) as e:
-                logger.debug(f"Type coercion failed for column {i}, value={value!r}: {e}")
-                result.append(value)
-    return result
+                logger.debug(f"Type coercion failed for column {i}, value={row[i]!r}: {e}")
+    return row

@@ -55,6 +55,7 @@ class SnowflakeClient:
         type_coercion: bool = True,
         timezone: str = "UTC",
         retries: int = 0,
+        pool_size: int = 10,
         on_query: Optional[Callable] = None,
     ):
         """
@@ -76,6 +77,7 @@ class SnowflakeClient:
             type_coercion: Auto-convert Snowflake types to Python types.
             timezone: Session timezone (default "UTC").
             retries: Number of retry attempts for transient errors (0 = no retries).
+            pool_size: HTTP connection pool size (default 10).
             on_query: Optional callback(sql, duration_ms, rows_returned, query_id).
         """
         self.account = account
@@ -108,6 +110,10 @@ class SnowflakeClient:
 
         # Reuse TCP+TLS connections across queries
         self._session = requests.Session()
+        adapter = requests.adapters.HTTPAdapter(
+            pool_connections=pool_size, pool_maxsize=pool_size
+        )
+        self._session.mount("https://", adapter)
 
         logger.info(f"SnowflakeClient initialized for {account}/{user}")
 

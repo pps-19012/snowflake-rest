@@ -6,10 +6,63 @@ import io
 import json
 import sys
 import time
+import threading
 
 from .client import SnowflakeClient
 from .exceptions import SnowflakeRestError
 
+
+# ── ANSI helpers ────────────────────────────────────────────────────────
+
+_IS_TTY = hasattr(sys.stderr, "isatty") and sys.stderr.isatty()
+
+_BOLD = "\033[1m" if _IS_TTY else ""
+_DIM = "\033[2m" if _IS_TTY else ""
+_CYAN = "\033[36m" if _IS_TTY else ""
+_GREEN = "\033[32m" if _IS_TTY else ""
+_YELLOW = "\033[33m" if _IS_TTY else ""
+_RED = "\033[31m" if _IS_TTY else ""
+_RESET = "\033[0m" if _IS_TTY else ""
+_CLEAR_LINE = "\033[2K\r" if _IS_TTY else ""
+
+
+# ── Spinner ─────────────────────────────────────────────────────────────
+
+class _Spinner:
+    """Simple terminal spinner that runs in a background thread."""
+
+    _FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+    def __init__(self, message="Running query"):
+        self._message = message
+        self._stop_event = threading.Event()
+        self._thread = None
+
+    def __enter__(self):
+        if _IS_TTY:
+            self._thread = threading.Thread(target=self._spin, daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join()
+        if _IS_TTY:
+            sys.stderr.write(_CLEAR_LINE)
+            sys.stderr.flush()
+
+    def _spin(self):
+        i = 0
+        while not self._stop_event.is_set():
+            frame = self._FRAMES[i % len(self._FRAMES)]
+            sys.stderr.write(f"{_CLEAR_LINE}{_CYAN}{frame}{_RESET} {_DIM}{self._message}...{_RESET}")
+            sys.stderr.flush()
+            i += 1
+            self._stop_event.wait(0.08)
+
+
+# ── Main ────────────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser(
@@ -60,20 +113,20 @@ def main():
         try:
             params = json.loads(args.params)
             if not isinstance(params, list):
-                print("Error: --params must be a JSON array", file=sys.stderr)
+                print(f"{_RED}Error:{_RESET} --params must be a JSON array", file=sys.stderr)
                 sys.exit(1)
         except json.JSONDecodeError as e:
-            print(f"Error: invalid JSON in --params: {e}", file=sys.stderr)
+            print(f"{_RED}Error:{_RESET} invalid JSON in --params: {e}", file=sys.stderr)
             sys.exit(1)
 
     # Create client from env vars
     try:
         client = SnowflakeClient.from_env()
     except SnowflakeRestError as e:
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"{_RED}Error:{_RESET} {e}", file=sys.stderr)
         print(
-            "Set SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, and "
-            "SNOWFLAKE_PRIVATE_KEY_PATH environment variables.",
+            f"{_DIM}Set SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, and "
+            f"SNOWFLAKE_PRIVATE_KEY_PATH environment variables.{_RESET}",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -91,15 +144,16 @@ def main():
     # Execute
     try:
         t0 = time.time()
-        rows = client.query(sql, params)
+        with _Spinner("Running query"):
+            rows = client.query(sql, params)
         duration = time.time() - t0
     except SnowflakeRestError as e:
-        print(f"Error: {e}", file=sys.stderr)
+        print(f"{_RED}Error:{_RESET} {e}", file=sys.stderr)
         sys.exit(1)
 
     # Output
     if not rows:
-        print("0 rows returned", file=sys.stderr)
+        print(f"{_DIM}0 rows returned ({duration:.2f}s){_RESET}", file=sys.stderr)
         return
 
     if args.format == "json":
@@ -115,35 +169,48 @@ def main():
         # Table format
         _print_table(rows)
 
-    print(f"\n{len(rows)} rows ({duration:.2f}s)", file=sys.stderr)
+    # Summary line
+    row_label = "row" if len(rows) == 1 else "rows"
+    print(
+        f"\n{_GREEN}{len(rows)} {row_label}{_RESET} {_DIM}({duration:.2f}s){_RESET}",
+        file=sys.stderr,
+    )
 
 
 def _print_table(rows):
-    """Print rows as an ASCII table."""
+    """Print rows as a styled ASCII table."""
     if not rows:
         return
 
     columns = list(rows[0].keys())
 
-    # Calculate column widths
+    # Calculate column widths (cap at 40 to prevent blowout)
     widths = {col: len(col) for col in columns}
     for row in rows:
         for col in columns:
             val = str(row.get(col, ""))
-            widths[col] = max(widths[col], len(val))
+            widths[col] = min(max(widths[col], len(val)), 40)
 
     # Header
-    header = " | ".join(col.ljust(widths[col]) for col in columns)
-    separator = "-+-".join("-" * widths[col] for col in columns)
+    header = f" {_DIM}│{_RESET} ".join(
+        f"{_BOLD}{col.ljust(widths[col])}{_RESET}" for col in columns
+    )
+    separator = f"{_DIM}─┼─{_RESET}".join(
+        f"{_DIM}{'─' * widths[col]}{_RESET}" for col in columns
+    )
 
     print(f" {header} ")
-    print(f"-{separator}-")
+    print(f"{_DIM}─{_RESET}{separator}{_DIM}─{_RESET}")
 
     # Rows
     for row in rows:
-        line = " | ".join(
-            str(row.get(col, "")).ljust(widths[col]) for col in columns
-        )
+        cells = []
+        for col in columns:
+            val = str(row.get(col, ""))
+            if len(val) > 40:
+                val = val[:37] + "..."
+            cells.append(val.ljust(widths[col]))
+        line = f" {_DIM}│{_RESET} ".join(cells)
         print(f" {line} ")
 
 

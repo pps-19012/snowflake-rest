@@ -223,6 +223,7 @@ SnowflakeClient(
     type_coercion=True,              # Auto type conversion
     timezone="UTC",                  # Session timezone
     retries=0,                       # Retry on transient errors
+    pool_size=10,                    # HTTP connection pool size
     on_query=callback,               # Profiling hook
 )
 ```
