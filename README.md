@@ -1,10 +1,13 @@
 # snowflake-rest
 
+[![PyPI](https://img.shields.io/pypi/v/snowflake-rest)](https://pypi.org/project/snowflake-rest/)
+[![GitHub](https://img.shields.io/github/stars/pps-19012/snowflake-rest)](https://github.com/pps-19012/snowflake-rest)
+
 Lightweight Python client for the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/index). No native connector needed.
 
 Built for **serverless environments** (AWS Lambda, Cloud Functions) where `snowflake-connector-python` is too heavy (50+ MB, C dependencies, slow cold starts). Works anywhere Python runs.
 
-![CLI Demo](assets/demo_cli_1.gif)
+![CLI Demo](https://raw.githubusercontent.com/pps-19012/snowflake-rest/main/assets/demo_cli_1.gif)
 
 ## Install
 
