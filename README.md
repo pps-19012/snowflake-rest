@@ -3,11 +3,28 @@
 [![PyPI](https://img.shields.io/pypi/v/snowflake-rest)](https://pypi.org/project/snowflake-rest/)
 [![GitHub](https://img.shields.io/github/stars/pps-19012/snowflake-rest)](https://github.com/pps-19012/snowflake-rest)
 
+[PyPI](https://pypi.org/project/snowflake-rest/) | [GitHub](https://github.com/pps-19012/snowflake-rest) | [Issues](https://github.com/pps-19012/snowflake-rest/issues)
+
 Lightweight Python client for the [Snowflake SQL API](https://docs.snowflake.com/en/developer-guide/sql-api/index). No native connector needed.
 
-Built for **serverless environments** (AWS Lambda, Cloud Functions) where `snowflake-connector-python` is too heavy (50+ MB, C dependencies, slow cold starts). Works anywhere Python runs.
+Built for **serverless environments** (Cloud Functions, AWS Lambda) where `snowflake-connector-python` is too heavy (50+ MB, C dependencies, slow cold starts). Works anywhere Python runs.
 
-![CLI Demo](https://raw.githubusercontent.com/pps-19012/snowflake-rest/main/assets/demo_cli_1.gif)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/pps-19012/snowflake-rest/main/assets/demo_cli_1.gif" width="600" alt="CLI Demo">
+</p>
+
+## Table of Contents
+
+- [Install](#install)
+- [Quick Start](#quick-start)
+- [Features](#features)
+- [Serverless Usage](#serverless-usage)
+- [CLI](#cli)
+- [Configuration](#configuration)
+- [Error Handling](#error-handling)
+- [Comparison with snowflake-connector-python](#comparison-with-snowflake-connector-python)
+- [Benchmarks](#benchmarks)
+- [License](#license)
 
 ## Install
 
@@ -35,7 +52,7 @@ rows = client.query("SELECT * FROM users WHERE status = ?", ["active"])
 # [{"ID": 42, "NAME": "Alice", "CREATED_AT": datetime(2026, 1, 15, ...), "BALANCE": Decimal("150.00")}]
 ```
 
-Or from environment variables (suited for use-cases like AWS Lambda):
+Or from environment variables (suited for serverless):
 
 ```python
 client = SnowflakeClient.from_env()
@@ -43,7 +60,7 @@ client = SnowflakeClient.from_env()
 
 ## Features
 
-### Querying
+### Queries
 
 ```python
 # List of dicts (default)
@@ -63,7 +80,7 @@ rows = client.query("SELECT id, name FROM users", as_tuples=True)
 # [(1, "Alice"), (2, "Bob")]
 ```
 
-### Automatic Type Coercion
+### Type Coercion
 
 Snowflake SQL API returns everything as strings. This library auto-converts using result metadata:
 
@@ -146,16 +163,16 @@ export = client.export(
 # ExportResult(rows_unloaded=5000, file_size=102400, path="@MY_STAGE/exports/2026/export_abc.csv.gz")
 ```
 
-### Streaming (Memory-Efficient)
+### Streaming
 
 ```python
 for row in client.query_stream("SELECT * FROM billion_row_table"):
     process(row)  # one row at a time, partitions fetched lazily
 ```
 
-### Pandas DataFrames
+### Pandas
 
-```python
+```bash
 pip install snowflake-rest[pandas]
 ```
 
@@ -164,7 +181,7 @@ df = client.query_df("SELECT * FROM users")
 # pandas DataFrame with correct dtypes
 ```
 
-### Retry on Transient Errors
+### Retries
 
 ```python
 client = SnowflakeClient(..., retries=3)
@@ -179,14 +196,6 @@ def log_query(sql, duration_ms, rows_returned, query_id):
     print(f"[{query_id}] {duration_ms:.0f}ms, {rows_returned} rows")
 
 client = SnowflakeClient(..., on_query=log_query)
-```
-
-### Context Manager
-
-```python
-with SnowflakeClient.from_env() as client:
-    rows = client.query("SELECT 1")
-# Session cleanly closed
 ```
 
 ## Serverless Usage
@@ -208,8 +217,6 @@ def handler(event, context):
 No C extensions, no connector binaries — just `pip install snowflake-rest` in your deployment package.
 
 ## CLI
-
-Query Snowflake from your terminal:
 
 ```bash
 export SNOWFLAKE_ACCOUNT=myorg-myaccount
@@ -251,7 +258,7 @@ SnowflakeClient(
 )
 ```
 
-### Environment Variables (for `from_env()`)
+### Environment Variables
 
 | Variable | Required | Description |
 |---|---|---|
@@ -281,7 +288,7 @@ except TimeoutError:
     print("Query took too long")
 ```
 
-## Why Not `snowflake-connector-python`?
+## Comparison with `snowflake-connector-python`
 
 | | snowflake-rest | snowflake-connector-python |
 |---|---|---|
@@ -294,11 +301,71 @@ except TimeoutError:
 
 Use `snowflake-connector-python` if you need: OAuth/SSO auth, PUT/GET file transfer, or Snowpark. Use `snowflake-rest` if you want a lightweight client that just works in serverless.
 
-### Benchmarks
+Using the Snowflake SQL API directly requires:
+
+```
+1. Load RSA private key, compute SHA-256 fingerprint of the public key DER
+2. Generate JWT (iss = ACCOUNT.USER.FINGERPRINT, RS256, 1hr expiry)
+3. Cache and refresh tokens before expiry
+4. POST to /api/v2/statements with Bearer token + KEYPAIR_JWT header
+5. Handle 202 async promotion — poll statementStatusUrl until 200
+6. Handle retries on 429/502/503/504
+7. For transactions: bindings only apply to the first statement,
+   so manually escape and inline values for all subsequent statements
+8. Parse paginated results across multiple partitions
+9. Coerce all values from strings (the API returns everything as strings)
+```
+
+That typically means maintaining a custom client of 800–1,000 lines, plus boilerplate at every call site:
+
+```python
+# Snowflake SQL API — transaction with manual bindings
+statements = [
+    {"sql": "SET now_ts = CURRENT_TIMESTAMP()", "bindings": {}},
+    {
+        "sql": 'UPDATE users SET "STATUS"=?, "DISPOSITION"=?, '
+               '"UPDATED_TS"=$now_ts WHERE "ID"=?',
+        "bindings": {
+            "1": {"type": "TEXT", "value": status},
+            "2": {"type": "TEXT", "value": disposition},
+            "3": {"type": "FIXED", "value": str(uid)},
+        },
+    },
+    {
+        "sql": 'INSERT INTO audit_log ("USER_ID", "ACTION", "DETAIL", "TS") '
+               "VALUES (?, ?, ?, $now_ts)",
+        "bindings": {
+            "1": {"type": "FIXED", "value": str(uid)},
+            "2": {"type": "TEXT", "value": "status_change"},
+            "3": {"type": "TEXT", "value": f"{status}/{disposition}"},
+        },
+    },
+]
+result = client.execute_transaction(statements)
+# + the 800–1,000 lines behind execute_transaction:
+#   JWT fingerprinting, token caching, async polling,
+#   value escaping, pagination, retry logic, etc.
+```
+
+With `snowflake-rest`, all of the above is handled internally:
+
+```python
+with client.transaction() as tx:
+    tx.set("now_ts", "CURRENT_TIMESTAMP()")
+    tx.execute(
+        'UPDATE users SET "STATUS"=?, "DISPOSITION"=?, "UPDATED_TS"=$now_ts WHERE "ID"=?',
+        [status, disposition, uid],
+    )
+    tx.execute(
+        'INSERT INTO audit_log ("USER_ID", "ACTION", "DETAIL", "TS") '
+        "VALUES (?, ?, ?, $now_ts)",
+        [uid, "status_change", f"{status}/{disposition}"],
+    )
+```
+
+## Benchmarks
 
 Each library ran 3 times with the connector executing first to avoid cache bias.
-
-**Full results (3 runs each):**
 
 | | snowflake-rest | | | snowflake-connector-python | | |
 |---|---|---|---|---|---|---|
@@ -309,7 +376,7 @@ Each library ran 3 times with the connector executing first to avoid cache bias.
 | Warm query | 0.63s | 0.53s | 0.66s | 0.36s | 0.61s | 0.56s |
 | **Total** | **2.52s** | **2.85s** | **2.61s** | **20.90s** | **5.12s** | **2.76s** |
 
-**Key takeaway:** Query speeds are comparable, but `snowflake-rest` has a dramatically faster and more consistent connection setup. The official connector's connect time swings from 1.4s to 19.8s depending on warehouse state — in serverless environments where cold starts are frequent, this unpredictability is the main bottleneck.
+Query speeds are comparable, but `snowflake-rest` has a faster and more consistent connection setup. The official connector's connect time swings from 1.4s to 19.8s depending on warehouse state — in serverless environments where cold starts are frequent, this unpredictability is the main bottleneck.
 
 **Install size:** 40 MB (with deps) vs 117 MB.
 
