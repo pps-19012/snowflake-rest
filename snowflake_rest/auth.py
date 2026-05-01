@@ -73,6 +73,20 @@ class JWTGenerator:
     """Generates and caches JWT tokens for Snowflake SQL API authentication."""
 
     def __init__(self, account: str, user: str, private_key_obj, fingerprint: str):
+        # JWT iss/sub use the account identifier without any region or cloud
+        # suffix. The URL still needs the full identifier, so the strip happens
+        # here and not at the call site. Mirrors the official connector:
+        # https://github.com/snowflakedb/snowflake-connector-python/blob/main/src/snowflake/connector/auth/keypair.py
+        # Forms handled:
+        #   "myaccount"                  -> "MYACCOUNT"
+        #   "myaccount.us-east-1"        -> "MYACCOUNT"
+        #   "myaccount.us-east-1.aws"    -> "MYACCOUNT"
+        #   "myorg-myaccount"            -> "MYORG-MYACCOUNT"   (org-account form)
+        #   "myaccount-replgroup.global" -> "MYACCOUNT"         (replication accounts)
+        if ".global" in account:
+            account = account.partition("-")[0]
+        else:
+            account = account.partition(".")[0]
         self._account = account.upper()
         self._user = user.upper()
         self._private_key = private_key_obj

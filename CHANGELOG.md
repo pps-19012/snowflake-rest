@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- JWT auth failed for accounts whose identifier includes a region or cloud
+  segment (e.g. `myaccount.us-east-1`, `myaccount.ap-southeast-2.aws`).
+  The JWT `iss` / `sub` now strip the region/cloud suffix to match Snowflake's
+  account-locator convention; replication accounts (`*.global`) and the
+  org-account form (`myorg-myaccount`) are handled the same way as in the
+  official `snowflake-connector-python`. URL construction is unchanged.
+
 ## [0.1.4] - 2026-04-08
 
 ### Changed

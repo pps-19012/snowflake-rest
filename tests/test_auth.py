@@ -1,5 +1,6 @@
 """Tests for auth module."""
 
+import jwt
 import pytest
 
 from snowflake_rest.auth import JWTGenerator, load_private_key
@@ -77,3 +78,35 @@ class TestJWTGenerator:
 
         assert gen._account == "MYACCOUNT"
         assert gen._user == "MYUSER"
+
+    @pytest.mark.parametrize(
+        "account_input,expected",
+        [
+            ("myaccount", "MYACCOUNT"),
+            ("myaccount.us-east-1", "MYACCOUNT"),
+            ("myaccount.ap-southeast-2", "MYACCOUNT"),
+            ("myaccount.us-east-1.aws", "MYACCOUNT"),
+            ("myaccount.eu-west-1.azure", "MYACCOUNT"),
+            # Org-account form (no dots) is preserved as-is.
+            ("myorg-myaccount", "MYORG-MYACCOUNT"),
+            # Replication accounts use ".global" and split on the first '-' instead.
+            ("myaccount-replgroup.global", "MYACCOUNT"),
+        ],
+    )
+    def test_account_locator_strips_region_and_cloud(self, account_input, expected):
+        pem = _generate_test_key_pem()
+        key_obj, fingerprint = load_private_key(private_key=pem)
+        gen = JWTGenerator(account_input, "myuser", key_obj, fingerprint)
+
+        assert gen._account == expected
+
+    def test_jwt_payload_uses_locator_not_region(self):
+        pem = _generate_test_key_pem()
+        key_obj, fingerprint = load_private_key(private_key=pem)
+        gen = JWTGenerator("myaccount.ap-southeast-2", "myuser", key_obj, fingerprint)
+
+        token = gen.get_token()
+        decoded = jwt.decode(token, options={"verify_signature": False})
+
+        assert decoded["sub"] == "MYACCOUNT.MYUSER"
+        assert decoded["iss"].startswith("MYACCOUNT.MYUSER.SHA256:")
