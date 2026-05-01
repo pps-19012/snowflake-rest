@@ -2,6 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/snowflake-rest)](https://pypi.org/project/snowflake-rest/)
 [![GitHub](https://img.shields.io/github/stars/pps-19012/snowflake-rest)](https://github.com/pps-19012/snowflake-rest)
+[![CI](https://github.com/pps-19012/snowflake-rest/actions/workflows/ci.yml/badge.svg)](https://github.com/pps-19012/snowflake-rest/actions/workflows/ci.yml)
 
 [PyPI](https://pypi.org/project/snowflake-rest/) | [GitHub](https://github.com/pps-19012/snowflake-rest) | [Issues](https://github.com/pps-19012/snowflake-rest/issues)
 
