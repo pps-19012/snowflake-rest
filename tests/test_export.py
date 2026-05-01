@@ -4,7 +4,7 @@ import json
 
 import responses
 
-from tests.test_client import _make_client, BASE_URL
+from tests.helpers import make_client, BASE_URL
 from snowflake_rest.client import ExportResult
 
 
@@ -19,7 +19,7 @@ class TestExport:
         }
         responses.add(responses.POST, BASE_URL, json=copy_resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         result = client.export(
             sql="SELECT * FROM users",
             stage="@MY_STAGE",
@@ -49,7 +49,7 @@ class TestExport:
         }
         responses.add(responses.POST, BASE_URL, json=copy_resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         result = client.export(
             sql="SELECT * FROM users WHERE id = ?",
             params=[42],
@@ -73,7 +73,7 @@ class TestExport:
         }
         responses.add(responses.POST, BASE_URL, json=copy_resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         result = client.export(
             sql="SELECT 1",
             stage="@STG",
@@ -93,7 +93,7 @@ class TestExport:
         }
         responses.add(responses.POST, BASE_URL, json=copy_resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         client.export(
             sql="SELECT 1", stage="@STG", path="out/", header=False
         )
@@ -112,7 +112,7 @@ class TestExport:
         }
         responses.add(responses.POST, BASE_URL, json=async_resp, status=202)
 
-        client = _make_client()
+        client = make_client()
         handle = client.export(
             sql="SELECT 1", stage="@STG", path="out/", async_exec=True
         )

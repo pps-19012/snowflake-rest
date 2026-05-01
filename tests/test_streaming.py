@@ -2,7 +2,7 @@
 
 import responses
 
-from tests.test_client import _make_client, BASE_URL
+from tests.helpers import make_client, BASE_URL
 
 
 def _multi_partition_response():
@@ -45,7 +45,7 @@ class TestQueryStream:
         }
         responses.add(responses.POST, BASE_URL, json=resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         rows = list(client.query_stream("SELECT id FROM t"))
         assert len(rows) == 3
         assert rows[0] == {"ID": 1}
@@ -64,7 +64,7 @@ class TestQueryStream:
         )
         responses.add(responses.GET, part_url, json=_partition_1_response(), status=200)
 
-        client = _make_client()
+        client = make_client()
         rows = list(client.query_stream("SELECT * FROM t"))
         assert len(rows) == 4
         assert rows[0]["NAME"] == "Alice"
@@ -93,7 +93,7 @@ class TestQueryStream:
         }
         responses.add(responses.POST, BASE_URL, json=resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         items = list(client.query_stream("SELECT * FROM items", row_type=Item))
         assert len(items) == 1
         assert isinstance(items[0], Item)
@@ -114,7 +114,7 @@ class TestPaginatedQuery:
         )
         responses.add(responses.GET, part_url, json=_partition_1_response(), status=200)
 
-        client = _make_client()
+        client = make_client()
         rows = client.query("SELECT * FROM t")
         assert len(rows) == 4
         assert rows[3]["NAME"] == "Diana"

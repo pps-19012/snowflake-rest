@@ -1,9 +1,16 @@
 """Tests for SQL escaping and placeholder substitution."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
+import pytest
 
-from snowflake_rest._escaping import escape_value, substitute_placeholders
+from snowflake_rest._escaping import (
+    escape_value,
+    quote_identifier,
+    substitute_placeholders,
+    validate_file_format_key,
+    validate_file_format_value,
+)
 
 
 class TestEscapeValue:
@@ -41,6 +48,9 @@ class TestEscapeValue:
         dt = datetime(2026, 4, 3, 12, 0, 0)
         assert "2026-04-03" in escape_value(dt)
 
+    def test_date(self):
+        assert escape_value(date(2026, 4, 3)) == "'2026-04-03'"
+
     def test_list_as_json(self):
         result = escape_value([1, 2, 3])
         assert result == "'[1, 2, 3]'"
@@ -49,6 +59,30 @@ class TestEscapeValue:
         result = escape_value({"key": "val"})
         assert "'key'" not in result  # Should be JSON, not Python repr
         assert "key" in result
+
+    def test_unknown_type_uses_escaped_string_fallback(self):
+        class CustomValue:
+            def __str__(self):
+                return "custom'value"
+
+        assert escape_value(CustomValue()) == "'custom''value'"
+
+
+class TestQuoteIdentifier:
+    def test_already_quoted_parts(self):
+        assert quote_identifier('"My Schema".TABLE') == '"My Schema"."TABLE"'
+
+
+class TestValidateFileFormat:
+    @pytest.mark.parametrize("key", ['TYPE"; DROP', "TYPE--", "TYPE/*"])
+    def test_validate_file_format_key_rejects_injection_tokens(self, key):
+        with pytest.raises(ValueError):
+            validate_file_format_key(key)
+
+    @pytest.mark.parametrize("value", ["CSV; DROP", "CSV--comment", "CSV/*comment*/"])
+    def test_validate_file_format_value_rejects_injection_tokens(self, value):
+        with pytest.raises(ValueError):
+            validate_file_format_value(value)
 
 
 class TestSubstitutePlaceholders:

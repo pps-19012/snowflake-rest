@@ -5,7 +5,7 @@ import json
 import responses
 import pytest
 
-from tests.test_client import _make_client, _snowflake_response, BASE_URL
+from tests.helpers import make_client, snowflake_response, BASE_URL
 from snowflake_rest.exceptions import QueryError, TimeoutError
 
 
@@ -19,7 +19,7 @@ class TestSubmit:
         }
         responses.add(responses.POST, BASE_URL, json=async_resp, status=202)
 
-        client = _make_client()
+        client = make_client()
         handle = client.submit("SELECT * FROM big_table")
 
         assert handle.handle_id == "async-handle-123"
@@ -32,7 +32,7 @@ class TestSubmit:
         """submit() raises QueryError if no handle returned."""
         responses.add(responses.POST, BASE_URL, json={}, status=200)
 
-        client = _make_client()
+        client = make_client()
         with pytest.raises(QueryError, match="statement handle"):
             client.submit("SELECT 1")
 
@@ -50,7 +50,7 @@ class TestQueryHandle:
         status_url = f"{BASE_URL}/h-123"
         responses.add(responses.GET, status_url, json={}, status=202)
 
-        client = _make_client()
+        client = make_client()
         handle = client.submit("SELECT 1")
         assert handle.status() == "running"
 
@@ -63,7 +63,7 @@ class TestQueryHandle:
         }
         responses.add(responses.POST, BASE_URL, json=async_resp, status=202)
 
-        complete_resp = _snowflake_response(
+        complete_resp = snowflake_response(
             columns=[("ID", "FIXED", 0)],
             rows=[["1"]],
             handle="h-123",
@@ -72,7 +72,7 @@ class TestQueryHandle:
         status_url = f"{BASE_URL}/h-123"
         responses.add(responses.GET, status_url, json=complete_resp, status=200)
 
-        client = _make_client()
+        client = make_client()
         handle = client.submit("SELECT 1")
         assert handle.status() == "complete"
 
@@ -93,7 +93,7 @@ class TestQueryHandle:
             status=200,
         )
 
-        client = _make_client()
+        client = make_client()
         handle = client.submit("SELECT 1")
         assert handle.status() == "failed"
 
@@ -110,7 +110,7 @@ class TestQueryHandle:
         # First poll: still running
         responses.add(responses.GET, status_url, json={}, status=202)
         # Second poll: complete
-        complete_resp = _snowflake_response(
+        complete_resp = snowflake_response(
             columns=[("ID", "FIXED", 0)],
             rows=[["42"]],
             handle="h-123",
@@ -120,7 +120,7 @@ class TestQueryHandle:
         # Third GET: fetch final result
         responses.add(responses.GET, status_url, json=complete_resp, status=200)
 
-        client = _make_client(poll_interval=0.01, max_poll_time=5)
+        client = make_client(poll_interval=0.01, max_poll_time=5)
         handle = client.submit("SELECT 1")
         rows = handle.result()
         assert rows[0]["ID"] == 42
@@ -139,7 +139,7 @@ class TestQueryHandle:
         for _ in range(50):
             responses.add(responses.GET, status_url, json={}, status=202)
 
-        client = _make_client(poll_interval=0.01, max_poll_time=0.05)
+        client = make_client(poll_interval=0.01, max_poll_time=0.05)
         handle = client.submit("SELECT 1")
         with pytest.raises(TimeoutError):
             handle.result()
@@ -156,7 +156,7 @@ class TestQueryHandle:
         cancel_url = f"{BASE_URL}/h-123/cancel"
         responses.add(responses.POST, cancel_url, json={}, status=200)
 
-        client = _make_client()
+        client = make_client()
         handle = client.submit("SELECT 1")
         handle.cancel()
 
@@ -175,7 +175,7 @@ class TestAutoPromotedAsync:
         responses.add(responses.POST, BASE_URL, json=async_resp, status=202)
 
         # Poll returns completed result
-        complete_resp = _snowflake_response(
+        complete_resp = snowflake_response(
             columns=[("VAL", "TEXT")],
             rows=[["hello"]],
             handle="auto-h-456",
@@ -183,6 +183,6 @@ class TestAutoPromotedAsync:
         poll_url = f"https://testorg-testaccount.snowflakecomputing.com/api/v2/statements/auto-h-456"
         responses.add(responses.GET, poll_url, json=complete_resp, status=200)
 
-        client = _make_client(poll_interval=0.01)
+        client = make_client(poll_interval=0.01)
         rows = client.query("SELECT 'hello' AS VAL")
         assert rows[0]["VAL"] == "hello"
